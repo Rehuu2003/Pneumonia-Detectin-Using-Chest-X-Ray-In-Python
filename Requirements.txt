@@ -1,0 +1,9 @@
+Requirements :-
+
+1.Open VS Code Terminal: Use the shortcut Ctrl + ~ or go to View > Terminal.
+
+2.Run the following commands: pip install streamlit tensorflow opencv-python pillow numpy
+
+3.Verify Installation: pip list
+
+
