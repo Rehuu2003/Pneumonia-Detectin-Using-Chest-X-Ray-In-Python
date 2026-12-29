@@ -1,261 +1,77 @@
-import { useEffect, useRef, useState } from 'react'
-import Header from './components/Header'
-import UploadPanel from './components/UploadPanel'
-import ResultPanel from './components/ResultPanel'
-import HistoryStrip from './components/HistoryStrip'
-import ApiSettingsModal from './components/ApiSettingsModal'
-import { analyzeXRay } from './services/predictionService'
+import { useRef, useState } from 'react'
+import { Activity, ArrowUpRight, CheckCircle2, CircleAlert, FileImage, HeartPulse, LoaderCircle, RotateCcw, ScanLine, ShieldCheck, UploadCloud } from 'lucide-react'
 
-const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/predict'
-const STORAGE_KEY_API_URL = 'pneumoscan_api_url'
-const STORAGE_KEY_DEMO_MODE = 'pneumoscan_demo_mode'
-
-function readImageDimensions(src) {
-  return new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight })
-    img.onerror = () => resolve({ width: 0, height: 0 })
-    img.src = src
-  })
-}
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 export default function App() {
-  const [apiUrl, setApiUrl] = useState(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY_API_URL) || DEFAULT_API_URL
-    } catch {
-      return DEFAULT_API_URL
-    }
-  })
-
-  const [useDemoMode, setUseDemoMode] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_DEMO_MODE)
-      return saved === null ? true : saved === 'true'
-    } catch {
-      return true
-    }
-  })
-
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [selectedFile, setSelectedFile] = useState(null)
-  const [imageMeta, setImageMeta] = useState(null)
-  const [activeSampleId, setActiveSampleId] = useState(null)
-  const [sampleHint, setSampleHint] = useState(null)
+  const inputRef = useRef(null)
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const [result, setResult] = useState(null)
-  const [isAnalyzing, setIsAnalyzing] = useState(false)
-  const [uploadError, setUploadError] = useState('')
-  const [apiError, setApiError] = useState('')
-  const [history, setHistory] = useState([])
 
-  const objectUrlsRef = useRef(new Set())
-
-  useEffect(() => {
-    const urls = objectUrlsRef.current
-    return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url))
-      urls.clear()
+  const selectFile = (nextFile) => {
+    if (!nextFile) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(nextFile.type)) {
+      setError('Choose a JPEG, PNG, or WebP image.')
+      return
     }
-  }, [])
-
-  const handleSaveSettings = ({ apiUrl: nextUrl, useDemoMode: nextDemo }) => {
-    setApiUrl(nextUrl)
-    setUseDemoMode(nextDemo)
-    setApiError('')
-    try {
-      localStorage.setItem(STORAGE_KEY_API_URL, nextUrl)
-      localStorage.setItem(STORAGE_KEY_DEMO_MODE, String(nextDemo))
-    } catch {
-      // ignore storage errors
+    if (nextFile.size > 10 * 1024 * 1024) {
+      setError('The image must be smaller than 10 MB.')
+      return
     }
-  }
-
-  const handleSelectFile = async (file) => {
-    const previewUrl = URL.createObjectURL(file)
-    objectUrlsRef.current.add(previewUrl)
-    const { width, height } = await readImageDimensions(previewUrl)
-
-    setSelectedFile(file)
-    setActiveSampleId(null)
-    setSampleHint(null)
+    if (preview) URL.revokeObjectURL(preview)
+    setFile(nextFile)
+    setPreview(URL.createObjectURL(nextFile))
+    setError('')
     setResult(null)
-    setApiError('')
-    setImageMeta({
-      name: file.name,
-      size: file.size,
-      width,
-      height,
-      previewUrl,
-    })
   }
 
-  const handleSelectSample = async (sample) => {
-    const { width, height } = await readImageDimensions(sample.src)
-    let file = null
-    let size = 0
-
+  const analyze = async () => {
+    if (!file) return
+    setBusy(true)
+    setError('')
+    setResult(null)
+    const body = new FormData()
+    body.append('file', file)
     try {
-      const res = await fetch(sample.src)
-      const blob = await res.blob()
-      size = blob.size
-      file = new File([blob], sample.name, { type: blob.type || 'image/jpeg' })
-    } catch {
-      // Demo mode still works using sample metadata
-    }
-
-    setSelectedFile(file)
-    setActiveSampleId(sample.id)
-    setSampleHint(sample.hint)
-    setResult(null)
-    setApiError('')
-    setImageMeta({
-      name: sample.name,
-      size,
-      width,
-      height,
-      previewUrl: sample.src,
-    })
-  }
-
-  const handleClear = () => {
-    setSelectedFile(null)
-    setImageMeta(null)
-    setActiveSampleId(null)
-    setSampleHint(null)
-    setResult(null)
-    setUploadError('')
-    setApiError('')
-  }
-
-  const handleAnalyze = async () => {
-    if (!imageMeta) return
-    setIsAnalyzing(true)
-    setApiError('')
-    setResult(null)
-
-    try {
-      if (!useDemoMode && !selectedFile) {
-        throw new Error('Could not prepare the image file for upload.')
-      }
-
-      const prediction = await analyzeXRay({
-        file: selectedFile,
-        fileName: imageMeta.name,
-        sampleHint,
-        apiUrl,
-        useDemoMode,
-      })
-
-      setResult(prediction)
-      setHistory((prev) => [
-        {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          imageMeta,
-          result: prediction,
-          activeSampleId,
-          sampleHint,
-        },
-        ...prev,
-      ].slice(0, 6))
+      const response = await fetch(`${API_URL}/predict`, { method: 'POST', body })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Prediction request failed.')
+      setResult(data)
     } catch (err) {
-      setApiError(
-        err?.message || 'Could not complete prediction. Please check your backend server and CORS settings.'
-      )
+      setError(`${err.message} Make sure the backend is running and the model has been trained.`)
     } finally {
-      setIsAnalyzing(false)
+      setBusy(false)
     }
   }
 
-  const handleSelectHistoryItem = (item) => {
-    setImageMeta(item.imageMeta)
-    setResult(item.result)
-    setActiveSampleId(item.activeSampleId)
-    setSampleHint(item.sampleHint)
-    setUploadError('')
-    setApiError('')
+  const clear = () => {
+    if (preview) URL.revokeObjectURL(preview)
+    setFile(null); setPreview(''); setResult(null); setError('')
   }
 
-  const handleClearHistory = () => {
-    const activeUrl = imageMeta?.previewUrl
-    objectUrlsRef.current.forEach((url) => {
-      if (url !== activeUrl) {
-        URL.revokeObjectURL(url)
-        objectUrlsRef.current.delete(url)
-      }
-    })
-    setHistory([])
-  }
+  const isPositive = result?.prediction === 'PNEUMONIA'
 
-  return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <Header
-        useDemoMode={useDemoMode}
-        apiUrl={apiUrl}
-        onOpenSettings={() => setSettingsOpen(true)}
-      />
-
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        {/* Compact Page Header */}
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Pneumonia Detection from Chest X-Ray
-          </h1>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
-            Upload a frontal chest radiograph to classify Normal vs. Pneumonia
-            using your machine learning model.
-          </p>
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#top"><span className="brand-mark"><HeartPulse size={20} /></span><span>Clarity<span className="brand-light"> / Radiology</span></span></a><span className="top-status"><i /> Educational ML demo</span></header>
+    <main id="top" className="page">
+      <section className="intro"><div className="eyebrow"><Activity size={15} /> CHEST X-RAY CLASSIFICATION</div><h1>A clearer view<br /><em>starts here.</em></h1><p>Upload a chest X-ray to receive a machine-learning classification for normal or pneumonia patterns.</p><div className="method"><span><ShieldCheck size={16} /> HOG feature extraction</span><span><ArrowUpRight size={15} /> Support Vector Machine</span></div></section>
+      <section className="workspace" aria-label="X-ray analysis">
+        <div className="upload-card"><div className="card-heading"><div><span className="step">01</span><h2>Image input</h2></div><span className="subtle">JPEG · PNG · WebP</span></div>
+          {!preview ? <button className="dropzone" type="button" onClick={() => inputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); selectFile(e.dataTransfer.files?.[0]) }}><UploadCloud size={30} strokeWidth={1.5} /><strong>Drop an X-ray image here</strong><span>or browse files from your device</span><span className="browse">Choose image</span></button> : <div className="image-preview"><img src={preview} alt="Selected chest X-ray" /><div className="preview-footer"><span><FileImage size={15} />{file?.name}</span><button type="button" onClick={clear}>Remove</button></div></div>}
+          <input ref={inputRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { selectFile(e.target.files?.[0]); e.target.value = '' }} />
+          {error && <p className="error" role="alert"><CircleAlert size={16} />{error}</p>}
+          <button className="analyze" type="button" disabled={!file || busy} onClick={analyze}>{busy ? <><LoaderCircle className="spin" size={18} /> Analyzing image</> : <><ScanLine size={18} /> Analyze X-ray</>}</button>
+          <p className="privacy">Your image is processed locally by the project API and is not saved by the application.</p>
         </div>
-
-        {/* Main Workspace Card */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-8">
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-10">
-            <UploadPanel
-              imageMeta={imageMeta}
-              activeSampleId={activeSampleId}
-              isAnalyzing={isAnalyzing}
-              onSelectFile={handleSelectFile}
-              onSelectSample={handleSelectSample}
-              onClear={handleClear}
-              onAnalyze={handleAnalyze}
-              uploadError={uploadError}
-              onUploadError={setUploadError}
-            />
-
-            <div className="border-t border-slate-100 pt-8 md:border-t-0 md:border-l md:pt-0 md:pl-10">
-              <ResultPanel
-                imageMeta={imageMeta}
-                result={result}
-                isAnalyzing={isAnalyzing}
-                apiError={apiError}
-                onReset={handleClear}
-                onOpenSettings={() => setSettingsOpen(true)}
-              />
-            </div>
-          </div>
+        <div className="result-card"><div className="card-heading"><div><span className="step">02</span><h2>Classification</h2></div><span className="subtle">MODEL OUTPUT</span></div>
+          {!result ? <div className="empty-result"><div className="empty-icon"><Activity size={22} /></div><strong>Your result will appear here</strong><p>Upload an image and run the classifier to view its prediction and class scores.</p></div> : <div className="result-content"><div className={`verdict ${isPositive ? 'positive' : 'negative'}`}><div className="verdict-icon">{isPositive ? <CircleAlert size={21} /> : <CheckCircle2 size={21} />}</div><div><span>MODEL CLASSIFICATION</span><h3>{isPositive ? 'Pneumonia pattern' : 'Normal pattern'}</h3></div></div><div className="score-title">Class scores <span>Probability estimate</span></div>{['NORMAL', 'PNEUMONIA'].map((label) => <div className="score" key={label}><div><span>{label === 'NORMAL' ? 'Normal' : 'Pneumonia'}</span><b>{(result.probabilities?.[label] * 100).toFixed(1)}%</b></div><div className="track"><span className={label.toLowerCase()} style={{ width: `${result.probabilities?.[label] * 100}%` }} /></div></div>)}<div className="model-note"><ShieldCheck size={16} /><span>{result.model || 'HOG + SVM'}<small>Traditional machine-learning classifier</small></span></div><button className="reset" type="button" onClick={clear}><RotateCcw size={15} /> Analyze another image</button></div>}
         </div>
-
-        {/* Recent Scans (hidden until first scan) */}
-        <HistoryStrip
-          items={history}
-          onSelectItem={handleSelectHistoryItem}
-          onClearHistory={handleClearHistory}
-        />
-      </main>
-
-      <footer className="border-t border-slate-200 bg-white py-5">
-        <p className="mx-auto max-w-5xl px-4 text-center text-xs text-slate-500 sm:px-6">
-          For educational and research demonstration only. Not intended for
-          clinical diagnosis or medical decision-making.
-        </p>
-      </footer>
-
-      <ApiSettingsModal
-        isOpen={settingsOpen}
-        apiUrl={apiUrl}
-        useDemoMode={useDemoMode}
-        onClose={() => setSettingsOpen(false)}
-        onSave={handleSaveSettings}
-      />
-    </div>
-  )
+      </section>
+      <aside className="notice"><CircleAlert size={17} /><p><strong>Research and education only.</strong> This experimental classifier is trained on a very small image set and is not validated for clinical use. It must not be used to diagnose, treat, or make medical decisions.</p></aside>
+    </main>
+    <footer>Clarity Radiology <span>·</span> Chest X-ray classification project</footer>
+  </div>
 }
