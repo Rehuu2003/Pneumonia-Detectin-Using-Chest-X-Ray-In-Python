@@ -48,7 +48,7 @@ def load_dataset(data_dir: Path):
 def build_model():
     return make_pipeline(
         StandardScaler(),
-        SVC(kernel="linear", C=1.0, probability=True, class_weight="balanced", random_state=42),
+        SVC(kernel="linear", C=1.0, probability=False, class_weight="balanced", random_state=42),
     )
 
 

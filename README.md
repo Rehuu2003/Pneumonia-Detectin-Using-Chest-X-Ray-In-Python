@@ -14,7 +14,7 @@ images/
   NEUMONIA/           Labeled pneumonia X-ray images
 ```
 
-The training script accepts either `PNEUMONIA/` or the existing `NEUMONIA/` spelling for the positive class. The provided dataset currently contains 5 `NORMAL` and 7 pneumonia images.
+The training script accepts either `PNEUMONIA/` or the existing `NEUMONIA/` spelling for the positive class. The provided dataset currently contains 6 images in each class. The file `normal-chest-xray.jpeg` was moved from the pneumonia folder to `NORMAL/` because its filename explicitly identified it as a normal image. Please verify labels against a trusted source before using this data for any further work.
 
 ## Requirements
 
@@ -66,7 +66,7 @@ Open the local URL printed by Vite, usually `http://localhost:5173`. The fronten
 
 ## Classifier details
 
-Each image is converted to grayscale, resized to 128 × 128 pixels, and transformed into a HOG descriptor. A scikit-learn pipeline standardizes the descriptors and fits a linear SVM with class-balanced weights. The API returns the predicted class and SVM probability estimates for each class. Probability estimates from a tiny training set should not be treated as medically calibrated confidence.
+Each image is converted to grayscale, resized to 128 × 128 pixels, and transformed into a HOG descriptor. A scikit-learn pipeline standardizes the descriptors and fits a linear SVM with class-balanced weights. The API returns the predicted class and normalized SVM margin scores. These scores are not calibrated probabilities or medical confidence values.
 
 ## Dataset and privacy
 

@@ -69,15 +69,17 @@ async def predict(file: UploadFile = File(...)):
         )
 
     prediction = str(model.predict(features)[0])
-    class_probabilities = model.predict_proba(features)[0]
+    # Convert the signed binary SVM margin to a normalized display score.
+    # These are relative scores, not calibrated clinical probabilities.
+    margin = float(np.ravel(model.decision_function(features))[0])
+    positive_score = float(1.0 / (1.0 + np.exp(-np.clip(margin, -30, 30))))
     probabilities = {
-        str(label): float(probability)
-        for label, probability in zip(model.classes_, class_probabilities)
+        str(model.classes_[0]): 1.0 - positive_score,
+        str(model.classes_[1]): positive_score,
     }
     return {
         "prediction": prediction,
-        "confidence": probabilities[prediction],
-        "probabilities": probabilities,
+        "scores": probabilities,
         "model": "HOG + SVM",
         "filename": Path(file.filename or "xray").name,
     }
