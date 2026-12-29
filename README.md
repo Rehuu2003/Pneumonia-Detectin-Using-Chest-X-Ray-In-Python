@@ -23,6 +23,14 @@ The training script accepts either `PNEUMONIA/` or the existing `NEUMONIA/` spel
 
 ## 1. Set up and train the backend
 
+On Windows, from the repository root, start everything needed for the backend with one command:
+
+```powershell
+.\run_backend.bat
+```
+
+The launcher creates a virtual environment, installs dependencies when needed, trains the model if no model artifact exists, and starts the API. Leave that terminal open while using the frontend. The manual setup below is useful when you want to run each step separately.
+
 From the repository root, create and activate a virtual environment, then install the Python dependencies.
 
 ```powershell
