@@ -46,28 +46,26 @@ The scores are relative SVM scores, not calibrated medical probabilities. The tr
 
 ## Run the backend
 
-Open PowerShell in the project root, the directory containing this README. Run these commands the first time:
+Open PowerShell in the project root, the directory containing this README. Run these first-time setup commands:
 
 ```powershell
-cd backend
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m app.main
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe -m backend.app.main
 ```
 
 The final command trains the model automatically if it is missing, then starts the API at `http://127.0.0.1:8000`. Leave this terminal running.
 
-After setup, open PowerShell in the `backend` folder and start the API with this single command:
+After setup, open PowerShell in the project root and start the API with this single command:
 
 ```powershell
-.\.venv\Scripts\python.exe -m app.main
+.\.venv\Scripts\python.exe -m backend.app.main
 ```
 
 If you add or change training images, retrain the model with this command:
 
 ```powershell
-cd backend
-.\.venv\Scripts\python.exe -m app.train
+.\.venv\Scripts\python.exe -m backend.app.train
 ```
 
 Training images belong in `images/NORMAL/` and `images/NEUMONIA/`. The training script also accepts `images/PNEUMONIA/`. The supplied dataset currently has six images per class. The file `normal-chest-xray.jpeg` was placed in `NORMAL` based on its filename. Verify image labels before adding more data.
@@ -108,7 +106,7 @@ The upload endpoint accepts JPEG, PNG, and WebP files up to 10 MB. Example respo
 
 ## Troubleshooting
 
-- **PowerShell cannot find `app.main`:** Make sure you ran `cd backend` before the backend start command.
+- **Module import fails:** Run the backend command from the project root with the `backend.app.main` module path shown above.
 - **The virtual environment or packages are missing:** Run the first-time setup commands above from the project root.
 - **The health endpoint says `model_not_trained`:** Run the backend start command above. It trains the model automatically when the model file is missing.
 - **The frontend cannot connect:** Keep the backend terminal open and visit `http://127.0.0.1:8000/health`. It should report `"status":"ready"` after training.
