@@ -73,13 +73,24 @@ async def predict(file: UploadFile = File(...)):
     # These are relative scores, not calibrated clinical probabilities.
     margin = float(np.ravel(model.decision_function(features))[0])
     positive_score = float(1.0 / (1.0 + np.exp(-np.clip(margin, -30, 30))))
-    probabilities = {
+    scores = {
         str(model.classes_[0]): 1.0 - positive_score,
         str(model.classes_[1]): positive_score,
     }
     return {
         "prediction": prediction,
-        "scores": probabilities,
+        "scores": scores,
         "model": "HOG + SVM",
         "filename": Path(file.filename or "xray").name,
     }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    if not MODEL_PATH.exists():
+        from .train import main as train_model
+
+        train_model()
+
+    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True)
